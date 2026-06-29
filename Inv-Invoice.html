@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoices | Restaurant Operations Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+	<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Roboto','Helvetica','Arial',sans-serif;
+            background-color: #f8fafc;
+            height: 100vh;
+            overflow: hidden;
+            color: #1e293b;
+            font-size: 14px;
+        }
+
+        /* Sidebar hover expansion logic */
+        aside {
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            width: 64px;
+            z-index: 50;
+        }
+        aside:hover { width: 260px; }
+
+        .menu-text {
+            opacity: 0;
+            white-space: nowrap;
+            transition: opacity 0.2s ease;
+            display: none;
+        }
+        aside:hover .menu-text { opacity: 1; display: inline; }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            height: 44px;
+            padding: 0 20px;
+            color: #94a3b8;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+            text-decoration: none;
+        }
+        .menu-item:hover, .menu-item.active {
+            background-color: rgba(59, 130, 246, 0.1);
+            color: white;
+            border-left-color: #3b82f6;
+        }
+
+        /* Table Styling */
+        .invoice-table th {
+            font-size: 12px;
+            letter-spacing: 0.02em;
+            color: #475569;
+            font-weight: 700;
+            border-bottom: 2px solid #e2e8f0;
+            border-right: 1px solid #eef2f7;
+            padding: 10px 16px;
+            text-align: left;
+            white-space: nowrap;
+            background: #f8fafc;
+        }
+        .invoice-table th:last-child { border-right: none; }
+        .invoice-table td {
+            font-size: 12px;
+            padding: 10px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            border-right: 1px solid #f1f5f9;
+            color: #334155;
+        }
+        .invoice-table td:last-child { border-right: none; }
+        .data-row:hover { background-color: #f8fafc; }
+
+        /* Status Badges */
+        .status-finalized { color: #10b981; font-weight: 600; }
+        .warning-badge {
+            background-color: #ef4444;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        #filterDropdown { transform-origin: top; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .hidden-dropdown { opacity: 0; transform: scale(0.95) translateY(-10px); pointer-events: none; }
+
+        .custom-checkbox {
+            appearance: none; width: 14px; height: 14px; border: 2px solid #e2e8f0;
+            border-radius: 50%; cursor: pointer; position: relative; background: white; transition: all 0.2s;
+        }
+        .custom-checkbox:checked { background-color: #2563eb; border-color: #2563eb; }
+        .custom-checkbox:checked::after {
+            content: '✓'; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); color: white; font-size: 9px; font-weight: bold;
+        }
+
+.view-container { display: none !important; width: 100%; flex: 1 1 0%; min-height: 0; flex-direction: column; }
+.view-active { display: flex !important; }
+		
+
+/* Table container ko flexible banane ke liye */
+#itemsTableView, #categoryTableView {
+    flex: 1 1 0%;
+    overflow-y: auto;
+    min-height: 0;
+    background-color: white;
+}
+
+.toggle-btn-active { @apply px-5 py-1 text-[10px] font-bold rounded-full bg-white shadow-sm text-slate-700 transition-all; }
+.toggle-btn-inactive { @apply px-5 py-1 text-[10px] font-bold rounded-full text-slate-400 transition-all; }
+
+.view-active {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 0;
+}
+
+/* Taaki table wala area scroll ho, cards nahi */
+#invoiceListBody {
+    overflow-y: auto;
+}
+.row-flagged { background-color: #fff1f2 !important; border-left: 4px solid #f43f5e !important; }
+.flag-active { color: #f43f5e !important; fill: #f43f5e; }
+
+/* ── MERGED-DASHBOARD SIDEBAR + HEADER (consistency) ── */
+.cs::-webkit-scrollbar{width:5px;height:5px}
+.cs::-webkit-scrollbar-track{background:transparent}
+.cs::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:10px}
+.cs:hover::-webkit-scrollbar-thumb{background:#94a3b8}
+aside{width:64px;transition:width 0.28s cubic-bezier(.4,0,.2,1);overflow:hidden;white-space:nowrap;display:flex;flex-direction:column;background:#0f172a;flex-shrink:0}
+aside:hover{width:260px}
+.sb-logo{height:56px;display:flex;align-items:center;padding:0 16px;background:#1e293b;flex-shrink:0}
+.logo-box{width:32px;height:32px;background:#2563eb;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.menu-item{display:flex;align-items:center;height:40px;padding:0 20px;color:#94a3b8;transition:all .18s;border-left:3px solid transparent;border-right:none;border-top:none;border-bottom:none;text-decoration:none;cursor:pointer;background:none;width:100%;text-align:left}
+.menu-item svg,.menu-item i{width:20px;min-width:20px;flex-shrink:0}
+.mt{opacity:0;margin-left:12px;font-size:12.5px;font-weight:500;transition:opacity .18s;white-space:nowrap;color:#94a3b8}
+aside:hover .mt{opacity:1}
+.menu-item:hover,.menu-item.active{background:rgba(59,130,246,.1);color:#fff;border-left-color:#3b82f6}
+.menu-item:hover .mt,.menu-item.active .mt{color:#e2e8f0}
+.sb-section{font-size:9px;font-weight:700;color:#64748b;letter-spacing:.12em;padding:10px 20px 3px;text-transform:capitalize;opacity:0;transition:opacity .18s;white-space:nowrap}
+aside:hover .sb-section{opacity:1}
+header{height:44px;background:#0f172a;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px;border-bottom:1px solid #1e293b;flex-shrink:0}
+/* vertical grid lines in list table */
+.mod-box table{border-collapse:collapse}
+.mod-box table th,.mod-box table td{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0}
+.mod-box table th:last-child,.mod-box table td:last-child{border-right:none}
+.mod-box table thead th{padding:9px 14px}
+.mod-box table tbody td{padding:8px 14px}
+    </style>
+</head>
+<body class="flex">
+
+    <!-- Hover Sidebar -->
+    <aside class="h-screen shadow-2xl z-30 flex-shrink-0">
+  <div class="sb-logo">
+    <div class="logo-box"><i data-lucide="layout-grid" class="w-4 h-4 text-white"></i></div>
+    <span class="mt font-bold text-white text-sm ml-3 tracking-wide">Zip Inventory</span>
+  </div>
+  <nav class="flex flex-col flex-1 overflow-y-auto cs pt-2">
+    <a href="index.html" class="menu-item">
+      <i data-lucide="home" class="w-5 h-5"></i><span class="mt">Dashboard</span>
+    </a>
+    <div class="sb-section mt-3">Inventory</div>
+    <a href="Inv-Invoice.html" class="menu-item active"><i data-lucide="file-text" class="w-5 h-5"></i><span class="mt">Invoices</span></a>
+    <a href="Inv-CreditMemo.html" class="menu-item"><i data-lucide="wallet" class="w-5 h-5"></i><span class="mt">Credit Memo</span></a>
+    <a href="Inv-Transfers.html" class="menu-item"><i data-lucide="repeat" class="w-5 h-5"></i><span class="mt">Transfers</span></a>
+    <a href="Inv-Inventory.html" class="menu-item"><i data-lucide="clipboard-check" class="w-5 h-5"></i><span class="mt">Inventory Count</span></a>
+    <a href="#" class="menu-item"><i data-lucide="trending-up" class="w-5 h-5"></i><span class="mt">Actual Sales</span></a>
+    <a href="#" class="menu-item"><i data-lucide="line-chart" class="w-5 h-5"></i><span class="mt">Forecasted Sales</span></a>
+    <a href="Inv-MenuMix.html" class="menu-item"><i data-lucide="utensils-crossed" class="w-5 h-5"></i><span class="mt">Menu Mix</span></a>
+    <a href="Inv-OnHand.html" class="menu-item"><i data-lucide="package" class="w-5 h-5"></i><span class="mt">On Hand</span></a>
+    <a href="Inv-Waste.html" class="menu-item"><i data-lucide="trash-2" class="w-5 h-5"></i><span class="mt">Waste</span></a>
+
+    <div class="sb-section mt-3">Ordering</div>
+    <a href="Ord-Ordering-standalone.html" class="menu-item"><i data-lucide="shopping-cart" class="w-5 h-5"></i><span class="mt">Ordering</span></a>
+    <a href="Ord-OrderGuide-standalone.html" class="menu-item"><i data-lucide="clipboard-list" class="w-5 h-5"></i><span class="mt">Order Guide</span></a>
+    <a href="Ord-Historical-standalone.html" class="menu-item"><i data-lucide="history" class="w-5 h-5"></i><span class="mt">Historical Orders</span></a>
+    <a href="Ord-PriceList-standalone.html" class="menu-item"><i data-lucide="tag" class="w-5 h-5"></i><span class="mt">Supplier Item Price List</span></a>
+    <a href="Ord-Analysis-standalone.html" class="menu-item"><i data-lucide="bar-chart-2" class="w-5 h-5"></i><span class="mt">Analysis</span></a>
+
+    <div class="mt-auto border-t border-slate-800/50 pt-2 mb-4">
+      <a href="#" class="menu-item"><i data-lucide="users" class="w-5 h-5"></i><span class="mt">Employees</span></a>
+      <a href="Inv-Reports.html" class="menu-item"><i data-lucide="file-bar-chart" class="w-5 h-5"></i><span class="mt">Reports</span></a>
+      <a href="#" class="menu-item"><i data-lucide="settings" class="w-5 h-5"></i><span class="mt">Settings</span></a>
+    </div>
+  </nav>
+</aside>
+
+    <main class="flex-1 flex flex-col min-w-0">
+        <!-- Top Nav (Primary) -->
+        <header>
+          <div class="flex items-center gap-5 text-xs">
+            <div class="flex items-center gap-1.5 cursor-pointer group">
+              <i data-lucide="grid-2x2" class="w-3.5 h-3.5 text-slate-400"></i>
+              <span class="font-semibold text-slate-300 group-hover:text-white transition-colors">My Apps</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-slate-500"></i>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-800/60 px-3 py-1 rounded-full border border-slate-700 cursor-pointer">
+              <i data-lucide="map-pin" class="w-3 h-3 text-blue-400"></i>
+              <span class="font-semibold text-slate-200 text-[11px]">Costa Mesa</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-slate-500"></i>
+            </div>
+          </div>
+          <div class="flex items-center justify-center gap-2 text-[11px]">
+            <i data-lucide="cloud-sun" class="w-4 h-4 text-yellow-400"></i>
+            <span id="liveTime" class="font-semibold text-slate-200 font-mono">09:20 AM</span>
+            <span class="text-slate-500 text-[9px] font-bold tracking-widest">America/Los Angeles</span>
+          </div>
+          <div class="flex items-center gap-4 justify-end">
+            <div class="flex items-center gap-2 bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 cursor-pointer">
+              <i data-lucide="building-2" class="w-3 h-3 text-blue-400"></i>
+              <span class="font-bold text-[10px] text-slate-200 tracking-widest">Corporate</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-slate-500"></i>
+            </div>
+            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" class="w-8 h-8 rounded-full ring-2 ring-slate-700 p-0.5 bg-slate-600">
+          </div>
+        </header>
+
+        <!-- VIEW 1: INVOICES LIST -->
+        <div id="listView" class="view-container view-active flex flex-col bg-slate-50">
+    <!-- Content header: name left, Add right -->
+    <div class="px-6 py-2 flex items-center justify-between bg-white border-b border-slate-200 flex-shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="p-1.5 bg-blue-50 text-blue-600 rounded-lg"><i data-lucide="file-text" class="w-4 h-4"></i></div>
+            <h1 class="text-base font-bold text-slate-800 leading-none">Invoices</h1>
+        </div>
+        <button class="bg-[#4dd0e1] hover:bg-[#26c6da] text-white px-5 py-1.5 rounded-full text-xs font-bold shadow-md flex items-center gap-1.5"><i class="fas fa-plus text-[10px]"></i> Add Invoice</button>
+    </div>
+    <!-- Filter bar: date left, Filters center -->
+    <div class="relative px-6 py-2 bg-slate-50 flex items-center border-b border-slate-200 flex-shrink-0">
+        <div class="flex items-center space-x-2 bg-white border border-slate-200 rounded-full px-4 py-1.5 cursor-pointer hover:shadow-sm transition-all shadow-sm">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span class="text-[12px] font-semibold text-slate-600">01/10/2026 - 02/09/2026</span>
+        </div>
+        <div class="absolute left-1/2 -translate-x-1/2 z-50">
+            <div class="relative flex items-center">
+                <div id="filterToggle" class="flex items-center justify-center space-x-2 bg-white border border-slate-200 rounded-full px-6 py-1.5 cursor-pointer hover:shadow-sm transition-all">
+                    <span class="text-[13px] font-bold text-slate-500 uppercase tracking-wide">Filters</span>
+                    <i data-lucide="filter" class="w-3 h-3 text-slate-400"></i>
+                </div>
+                <div id="filterDropdown" class="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-[320px] bg-white border border-slate-200 rounded-xl shadow-2xl z-[60] p-4 hidden-dropdown">
+                    <div class="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-l border-t border-slate-200 rotate-45"></div>
+                    <button id="closeFilter" class="absolute top-1.5 right-1.5 text-slate-300 hover:text-slate-500 p-1"><i data-lucide="x-circle" class="w-4 h-4"></i></button>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-3">
+                            <h3 class="text-[13px] font-bold text-slate-700 border-b-2 border-blue-600 inline-block pb-0.5 mb-1">Suppliers</h3>
+                            <div class="space-y-2 pt-1">
+                                <label class="flex items-center space-x-2 cursor-pointer group"><input type="checkbox" class="custom-checkbox supplier-filter" value="All" checked><span class="text-[12px] font-semibold text-slate-600 group-hover:text-blue-600">All</span></label>
+                                <label class="flex items-center space-x-2 cursor-pointer group"><input type="checkbox" class="custom-checkbox supplier-filter" value="GFS" checked><span class="text-[12px] font-semibold text-slate-600 group-hover:text-blue-600">GFS</span></label>
+                                <label class="flex items-center space-x-2 cursor-pointer group"><input type="checkbox" class="custom-checkbox supplier-filter" value="PEPSI" checked><span class="text-[12px] font-semibold text-slate-600 group-hover:text-blue-600">PEPSI</span></label>
+                            </div>
+                        </div>
+                        <div class="space-y-3 relative">
+                            <div class="absolute -left-2 top-0 bottom-0 w-px bg-slate-100"></div>
+                            <h3 class="text-[13px] font-bold text-slate-700 border-b-2 border-blue-600 inline-block pb-0.5 mb-1">Status</h3>
+                            <div class="space-y-2 pt-1">
+                                <label class="flex items-center space-x-2 cursor-pointer group"><input type="checkbox" class="custom-checkbox status-filter" value="All" checked><span class="text-[12px] font-semibold text-slate-600 group-hover:text-blue-600">All</span></label>
+                                <label class="flex items-center space-x-2 cursor-pointer group"><input type="checkbox" class="custom-checkbox status-filter" value="Finalized" checked><span class="text-[12px] font-semibold text-slate-600 group-hover:text-blue-600">Finalized</span></label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-3 border-t border-slate-100 flex justify-between items-center">
+                        <button id="clearFilters" class="px-5 py-1.5 bg-rose-400 hover:bg-rose-500 text-white font-bold rounded-full text-[11px] transition-all shadow-sm">Clear</button>
+                        <button id="applyFilters" class="px-6 py-1.5 bg-blue-400 hover:bg-blue-500 text-white font-bold rounded-full text-[11px] transition-all shadow-sm">Apply</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="px-6 pt-4 pb-2 grid grid-cols-1 md:grid-cols-5 gap-4 bg-slate-50/50 flex-shrink-0">
+    <div onclick="handleKPIClick('all', this)" class="kpi-card bg-blue-50 p-4 rounded-xl shadow-sm border border-blue-200 cursor-pointer flex items-center space-x-4">
+        <div class="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center flex-shrink-0">
+            <i data-lucide="trending-up" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+            <p class="text-[14px] font-bold text-blue-900 leading-none mb-1">Total Spend</p>
+            <p class="text-lg font-black text-blue-950 leading-none">$38,175.65</p>
+        </div>
+    </div>
+
+    <div onclick="handleKPIClick('Unfinalized', this)" class="kpi-card bg-indigo-50 p-4 rounded-xl shadow-sm border border-indigo-200 hover:border-indigo-400 cursor-pointer flex items-center space-x-4">
+        <div class="w-10 h-10 bg-indigo-500 rounded-lg flex items-center justify-center flex-shrink-0">
+            <i data-lucide="clock" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+            <p class="text-[14px] font-bold text-indigo-900 leading-none mb-1">Unfinalized</p>
+            <p class="text-lg font-black text-indigo-950 leading-none">0</p>
+        </div>
+    </div>
+
+    <div onclick="handleKPIClick('Warning', this)" class="kpi-card bg-rose-50 p-4 rounded-xl shadow-sm border border-rose-200 hover:border-rose-400 cursor-pointer flex items-center space-x-4">
+        <div class="w-10 h-10 bg-rose-500 rounded-lg flex items-center justify-center flex-shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+            <p class="text-[14px] font-bold text-rose-900 leading-none mb-1">Warnings</p>
+            <p class="text-lg font-black text-rose-950 leading-none">32</p>
+        </div>
+    </div>
+
+    <div onclick="handleKPIClick('Credit', this)" class="kpi-card bg-amber-50 p-4 rounded-xl shadow-sm border border-amber-200 hover:border-amber-400 cursor-pointer flex items-center space-x-4">
+        <div class="w-10 h-10 bg-amber-500 rounded-lg flex items-center justify-center flex-shrink-0">
+            <i data-lucide="file-text" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+            <p class="text-[14px] font-bold text-amber-900 leading-none mb-1">Credit $</p>
+            <p class="text-lg font-black text-amber-950 leading-none">$351.50</p>
+        </div>
+    </div>
+
+    <div onclick="openDeliveryInsights()" class="kpi-card bg-emerald-50 p-4 rounded-xl shadow-sm border-2 border-emerald-300 border-dashed cursor-pointer flex items-center space-x-4">
+        <div class="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <i data-lucide="presentation" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+            <p class="text-[14px] font-bold text-emerald-900 leading-none mb-1">Insights</p>
+            <p class="text-[10px] font-black text-emerald-600 uppercase">Analysis →</p>
+        </div>
+    </div>
+</div>
+    
+    <div class="flex-1 overflow-auto px-6 pt-3 pb-4 bg-slate-100/50 custom-scrollbar">
+      <div class="mod-box bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full invoice-table border-collapse">
+            <thead class="sticky top-0 bg-white z-10 shadow-sm">
+                <tr class="text-left">
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Status</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Invoice No.</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Supplier Name</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Received On</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Finalized On</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider">Delivery Date</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider text-right">Credit Amount</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider text-right">Total Amount</th>
+                    <th class="px-6 py-3 text-[11px] font-bold text-slate-600  tracking-wider text-center">Action(s)</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100" id="invoiceListBody">
+                </tbody>
+        </table>
+        <!-- PAGINATION -->
+        <div class="flex items-center justify-between px-6 py-3 border-t border-slate-200 bg-white text-[12px] text-slate-500 rounded-b-xl">
+          <span id="modPageInfo">Showing 0 entries</span>
+          <div id="modPageBtns" class="flex items-center gap-1"></div>
+        </div>
+      </div>
+    </div>
+</div>
+
+        <!-- VIEW 2: INVOICE EDIT -->
+       <div id="editView" class="view-container flex flex-col">
+    <div class="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between shadow-sm flex-shrink-0">
+        <div class="flex-1 flex items-center space-x-4">
+            <div class="bg-[#8b5cf6] p-1.5 rounded-lg text-white"><i data-lucide="file-text" class="w-4 h-4"></i></div>
+            <h2 class="text-sm font-bold text-slate-600  tracking-wide">Invoice</h2>
+        </div>
+        <div class="flex-1 flex justify-center">
+            <div class="flex items-center bg-[#818cf8] p-0.5 rounded-full">
+                <button id="toggleItems" class="px-5 py-1 text-[12px] font-bold rounded-full bg-white shadow-sm text-slate-800 transition-all">View By Items</button>
+                <button id="toggleCategory" class="px-5 py-1 text-[12px] font-bold rounded-full bg-transparent text-white transition-all">View By Category</button>
+            </div>
+        </div>
+        <div class="flex-1 flex items-center justify-end space-x-2">
+            <button class="bg-[#22d3ee] text-white px-4 py-2 rounded-full text-[10px] font-bold  flex items-center space-x-2"><i data-lucide="check" class="w-3.5 h-3.5"></i> <span>Un-Finalize</span></button>
+            <button onclick="closeInvoiceEdit()" class="bg-rose-500 text-white px-4 py-2 rounded-full text-[10px] font-bold  flex items-center space-x-2"><i data-lucide="x" class="w-3.5 h-3.5"></i> <span>Close</span></button>
+        </div>
+    </div>
+
+    <div class="bg-slate-50/50 px-6 py-4 border-b border-slate-200 flex-shrink-0">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between h-28">
+                <div>
+                    <p class="text-[12px] font-bold text-slate-600  tracking-tight">Supplier Name</p>
+                    <p class="text-lg font-bold text-blue-600 mt-1" id="editSupplier">GFS</p>
+                </div>
+                <div class="flex justify-between items-end">
+                    <p class="text-[12px] font-bold text-slate-600  tracking-tight">P.O. Number</p>
+                    <span class="bg-slate-50 px-2 py-1 rounded text-[10px] font-bold text-slate-700 border border-slate-200">0000228851</span>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between h-28">
+                
+                    <p class="text-[12px] font-bold text-slate-600  tracking-tight">Delivery Date</p>
+                    <p class="text-lg font-bold text-blue-600 mt-1">01/10/2026</p>
+              
+                <div class="flex justify-between items-end">
+                    <p class="text-[12px] font-bold text-slate-600  tracking-tight">Received On</p>
+                    <span class="bg-slate-50 px-2 py-1 rounded text-[10px] font-bold text-slate-700 border border-slate-200">01/10/2026</span>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between h-28">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-[12px] font-bold text-slate-600  tracking-tight">Invoice No.</p>
+                        <p class="text-lg font-bold text-blue-600 mt-1" id="editInvNo">#269829</p>
+                    </div>
+                    <button onclick="window.location.href='Inv-CreditMemo.html#memo=1'" title="View Credit Memo" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 text-slate-500 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all">
+                        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                        <span class="text-[10px] font-bold whitespace-nowrap">Credit Memo</span>
+                    </button>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="w-2 h-2 rounded-full bg-emerald-600"></div>
+                    <p class="text-[11px] font-bold text-emerald-500">Finalized</p>
+                </div>
+            </div>
+            <div class="bg-gradient-to-br from-indigo-600 to-blue-700 p-4 rounded-2xl shadow-md flex flex-col justify-between h-28 text-white relative overflow-hidden">
+    <div class="flex justify-between items-start relative z-10">
+        <p class="text-[12px] font-bold text-indigo-50  tracking-wider">Total Items</p>
+        
+        <label class="cursor-pointer hover:bg-white/20 p-1.5 rounded-full transition-all border border-white/10 bg-white/5" title="Attach Files">
+            <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+            <input type="file" class="hidden" multiple onchange="console.log('Files attached')">
+        </label>
+    </div>
+    
+    <div class="relative z-10">
+        <p class="text-3xl font-black leading-none">09</p>
+    </div>
+    
+    <div class="absolute -right-4 -bottom-4 w-20 h-20 bg-white/10 rounded-full"></div>
+</div>
+        </div>
+    </div>
+
+    <div class="flex-1 flex flex-col min-h-0 relative">
+        <div id="itemsTableView" class="flex-1 overflow-auto">
+            <table class="w-full invoice-table border-collapse">
+                <thead class="sticky top-0 bg-white z-10 shadow-sm">
+                    <tr>
+                        <th class="w-24">SKU No.</th>
+                        <th>Supplier Item Name</th>
+                        <th>Category</th>
+                        <th class="text-right">Price</th>
+                        <th>Case Description</th>
+                        <th class="text-center">Order Qty.</th>
+                        <th class="text-center">Shipped Qty.</th>
+                        <th class="text-center">Received Qty.</th>
+                        <th class="text-right">Item Price</th>
+                        <th class="text-right">Item Tax</th>
+                        <th class="text-right">Total Price</th>
+                    </tr>
+                </thead>
+                <tbody id="editItemBody"></tbody>
+            </table>
+        </div>
+        <div id="categoryTableView" class="flex-1 overflow-auto hidden">
+            <table class="w-full invoice-table border-collapse">
+                <thead class="sticky top-0 bg-white z-10 shadow-sm">
+                    <tr>
+                        <th class="w-32">GL Code</th>
+                        <th>Category Name</th>
+                        <th>Major Category Name</th>
+                        <th class="text-center">Total Item</th>
+                        <th class="text-right">Item Price($)</th>
+                        <th class="text-right">Item Tax($)</th>
+                        <th class="text-right">Total Price($)</th>
+                    </tr>
+                </thead>
+                <tbody id="editCategoryBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="bg-slate-100/50 p-4 flex justify-end flex-shrink-0 border-t border-slate-200">
+        <div class="w-80 space-y-2 pr-10">
+            <div class="flex justify-between text-[12px] font-bold text-slate-500"><span>Sub Total Amount:</span><span class="text-slate-700">$ 6,771.00</span></div>
+            <div class="flex justify-between text-[12px] font-bold text-slate-500"><span>Total Tax:</span><span class="text-slate-700">$ 85.25</span></div>
+            <div class="flex justify-between text-[15px] font-black text-slate-800 pt-2 border-t border-slate-300"><span>Total Amount:</span><span>$ 6,856.25</span></div>
+        </div>
+    </div>
+</div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        // --- Mock Data ---
+        const invoiceListData = [
+            { id: '269829', status: 'Finalized', supplier: 'GFS', received: '01/10/2026', finalized: '01/10/2026', delivery: '01/10/2026', credit: '$ 0.00', total: '$ 134.00' },
+            { id: '9031045310', status: 'Finalized', supplier: 'GFS', received: '01/10/2026', finalized: '01/10/2026', delivery: '01/10/2026', credit: '$ 0.00', total: '$ 6,856.25', alert: 7 },
+            { id: '269851', status: 'Finalized', supplier: 'GFS', received: '01/10/2026', finalized: '01/10/2026', delivery: '01/10/2026', credit: '$ 0.00', total: '$ 72.00' },
+            { id: '47113910', status: 'Unfinalized', supplier: 'PEPSI', received: '01/13/2026', finalized: '', delivery: '01/12/2026', credit: '$ 0.00', total: '$ 798.44' },
+            { id: '9031160601', status: 'Finalized', supplier: 'GFS', received: '01/14/2026', finalized: '01/14/2026', delivery: '01/14/2026', credit: '$ 0.00', total: '$ 7,001.70', alert: 7 },
+            { id: '270120', status: 'Finalized', supplier: 'GFS', received: '01/14/2026', finalized: '01/14/2026', delivery: '01/14/2026', credit: '$ 0.00', total: '$ 108.00' },
+            { id: '9031296534', status: 'Finalized', supplier: 'GFS', received: '01/17/2026', finalized: '01/18/2026', delivery: '01/17/2026', credit: '$ 0.00', total: '$ 7,576.30', alert: 8 },
+            { id: '270476', status: 'Finalized', supplier: 'GFS', received: '01/19/2026', finalized: '01/19/2026', delivery: '01/19/2026', credit: '$ 0.00', total: '$ 38.50' },
+            { id: '4919906', status: 'Finalized', supplier: 'PEPSI', received: '01/19/2026', finalized: '01/19/2026', delivery: '01/19/2026', credit: '$ 0.00', total: '$ 823.39' },
+            { id: '270581', status: 'Finalized', supplier: 'GFS', received: '01/20/2026', finalized: '01/23/2026', delivery: '01/20/2026', credit: '$ 0.00', total: '$ 72.00' },
+            { id: '9031404612', status: 'Unfinalized', supplier: 'GFS', received: '01/21/2026', finalized: '', delivery: '01/21/2026', credit: '$ 351.50', total: '$ 7,685.68', alert: 6 },
+            { id: '270640', status: 'Finalized', supplier: 'GFS', received: '01/21/2026', finalized: '01/23/2026', delivery: '01/21/2026', credit: '$ 0.00', total: '$ 72.00' },
+            { id: '270741', status: 'Finalized', supplier: 'GFS', received: '01/22/2026', finalized: '01/22/2026', delivery: '01/22/2026', credit: '$ 0.00', total: '$ 36.00' },
+            { id: '270843', status: 'Finalized', supplier: 'GFS', received: '01/23/2026', finalized: '01/23/2026', delivery: '01/23/2026', credit: '$ 0.00', total: '$ 126.00' },
+            { id: '9031540464', status: 'Finalized', supplier: 'GFS', received: '01/24/2026', finalized: '01/25/2026', delivery: '01/24/2026', credit: '$ 0.00', total: '$ 8,137.20', alert: 6 },
+            { id: '49472411', status: 'Unfinalized', supplier: 'PEPSI', received: '01/26/2026', finalized: '', delivery: '01/26/2026', credit: '$ 0.00', total: '$ 884.17' },
+            { id: '271089', status: 'Finalized', supplier: 'GFS', received: '01/27/2026', finalized: '01/31/2026', delivery: '01/27/2026', credit: '$ 0.00', total: '$ 106.00' },
+            { id: '9031633013', status: 'Finalized', supplier: 'GFS', received: '01/28/2026', finalized: '01/29/2026', delivery: '01/28/2026', credit: '$ 0.00', total: '$ 4,944.79', alert: 4 },
+            { id: '271323', status: 'Finalized', supplier: 'GFS', received: '01/30/2026', finalized: '01/30/2026', delivery: '01/30/2026', credit: '$ 0.00', total: '$ 184.00' },
+            { id: '9031761668', status: 'Finalized', supplier: 'GFS', received: '01/31/2026', finalized: '01/31/2026', delivery: '01/31/2026', credit: '$ 0.00', total: '$ 9,260.28', alert: 11 }
+        ];
+
+        const itemizedEditData = [
+            { sku: '1019484', name: 'BACON CRUMBLE FZN', cat: 'MEAT COST', price: '94.33', desc: 'Case (4-2.27kg)', order: '0', ship: '1.0000', recv: '1.0000', total: '94.33', tax: '0.00' },
+            { sku: '1246390', name: 'BAG CRAZY BREAD CUSTOM K...', cat: 'PAPER COST', price: '104.32', desc: 'Case(1000ea)', order: '0', ship: '1.0000', recv: '1.0000', total: '104.32', tax: '12.00', alert: true },
+            { sku: '002', name: 'Blue Box Fee', cat: '-', price: '141.40', desc: '1.00 * 1.00 ea', order: '0', ship: '1.0000', recv: '1.0000', total: '141.40', tax: '0.00', blue: true },
+            { sku: '1504250', name: 'BOX CUSTOM PIZZA PUFF LITT...', cat: 'PAPER COST', price: '55.44', desc: '1.00 * 200.00 ea', order: '0', ship: '1.0000', recv: '1.0000', total: '55.44', tax: '6.38', alert: true },
+            { sku: '1258440', name: 'BOX PIZZA CUSTOM 14IN LITT...', cat: 'PAPER COST', price: '24.11', desc: 'Bale (50ea)', order: '0', ship: '5.0000', recv: '5.0000', total: '120.57', tax: '13.87', alert: true },
+            { sku: '1272657', name: 'BOX PIZZA CUSTOM DD DISH LC', cat: 'PAPER COST', price: '38.45', desc: 'Bale (100ea)', order: '0', ship: '1.0000', recv: '1.0000', total: '38.45', tax: '4.42', alert: true },
+            { sku: '1130895', name: 'BOX PIZZA PORTAL 12IN', cat: 'PAPER COST', price: '34.91', desc: 'Bale (100ea)', order: '0', ship: '10.0000', recv: '10.0000', total: '349.06', tax: '40.16', alert: true },
+            { sku: '1290149', name: 'CDC3D CHEESE SHRED PIZZA B...', cat: 'CHEESE COST', price: '121.29', desc: 'Case (4-2.75kg)', order: '0', ship: '20.0000', recv: '20.0000', total: '2425.80', tax: '0.00' },
+            { sku: '1395136', name: 'CHEESE PARM GRATED FRSH', cat: 'CHEESE COST', price: '150.20', desc: 'Case(4*2.27kg)', order: '0', ship: '1.0000', recv: '1.0000', total: '150.20', tax: '0.00' },
+            { sku: '1328510', name: 'CHEESE STRING BULK FZN', cat: 'DAIRY COST', price: '98.07', desc: 'Case(15lb)', order: '0', ship: '2.0000', recv: '2.0000', total: '196.14', tax: '0.00' },
+            { sku: '1053519', name: 'CHICKEN WING CKD FZN', cat: 'WINGS COST', price: '59.04', desc: 'Case (2-2kg)', order: '0', ship: '4.0000', recv: '4.0000', total: '236.16', tax: '0.00' },
+            { sku: '1399603', name: 'COOKIE SHORTBREAD MINI C...', cat: 'DESSERT COST', price: '53.22', desc: 'Case(300ea)', order: '0', ship: '1.0000', recv: '1.0000', total: '53.22', tax: '0.00', alert: true },
+            { sku: '1214204', name: 'FLOUR ENRICHED BLEACHED', cat: 'DOUGH COST', price: '29.91', desc: 'Case (2-27lb)', order: '0', ship: '55.0000', recv: '55.0000', total: '1645.05', tax: '0.00' },
+            { sku: '1282873', name: 'MIX DOUGH PIZZA', cat: 'DOUGH COST', price: '48.25', desc: 'Case(25*17oz)', order: '0', ship: '2.0000', recv: '2.0000', total: '96.50', tax: '0.00' },
+            { sku: '1125457', name: 'OIL CANOLA JIB ZTF ANTI FOAM', cat: 'DOUGH COST', price: '38.25', desc: 'Bottle(16ltr)', order: '0', ship: '1.0000', recv: '1.0000', total: '38.25', tax: '0.00' },
+            { sku: '1443639', name: 'PEPPERONI FZN', cat: 'MEAT COST', price: '116.29', desc: 'Case(2-5.67kg)', order: '0', ship: '4.0000', recv: '4.0000', total: '465.16', tax: '0.00' },
+            { sku: '1069413', name: 'PLATE PPR ECONO WHT 9IN U...', cat: 'PAPER COST', price: '73.18', desc: 'Case(12*100ea)', order: '0', ship: '1.0000', recv: '1.0000', total: '73.18', tax: '8.42', alert: true },
+            { sku: '1170093', name: 'SAUCE DIPPERS GARLIC CREA...', cat: 'OTHER FOOD COST', price: '31.43', desc: 'Case(96ea)', order: '0', ship: '4.0000', recv: '4.0000', total: '125.72', tax: '0.00' },
+            { sku: '1301944', name: 'SAUCE PIZZA', cat: 'TOPPINGS COST', price: '44.73', desc: 'Case(4-159oz)', order: '0', ship: '10.0000', recv: '10.0000', total: '447.30', tax: '0.00' }
+        ];
+
+        const categoryEditData = [
+            { gl: '-', name: 'No Category', major: 'No Category', total: 1, price: '141.4', tax: '0', totalP: '141.4' },
+            { gl: '5115000', name: 'WINGS COST', major: 'COGS-FOOD', total: 1, price: '236.16', tax: '0', totalP: '236.16' },
+            { gl: '5106000', name: 'DAIRY COST', major: 'COGS-FOOD', total: 1, price: '196.14', tax: '0', totalP: '196.14' },
+            { gl: '5101000', name: 'MEAT COST', major: 'COGS-FOOD', total: 2, price: '559.49', tax: '0', totalP: '559.49' },
+            { gl: '5103000', name: 'TOPPINGS COST', major: 'COGS-FOOD', total: 1, price: '447.3', tax: '0', totalP: '447.3' },
+            { gl: '5114000', name: 'DESSERT COST', major: 'COGS-FOOD', total: 1, price: '53.22', tax: '0', totalP: '53.22' },
+            { gl: '5110000', name: 'DOUGH COST', major: 'COGS-FOOD', total: 3, price: '1779.8', tax: '0', totalP: '1779.8' },
+            { gl: '5109000', name: 'OTHER FOOD COST', major: 'COGS-FOOD', total: 1, price: '125.72', tax: '0', totalP: '125.72' },
+            { gl: '5105000', name: 'CHEESE COST', major: 'COGS-FOOD', total: 2, price: '2576', tax: '0', totalP: '2576' },
+            { gl: '5200000', name: 'PAPER COST', major: 'COGS-PAPER', total: 6, price: '655.77', tax: '85.25', totalP: '741.02' }
+        ];
+
+        // --- Functions ---
+        function populateInvoiceList() {
+    const body = document.getElementById('invoiceListBody');
+    body.innerHTML = invoiceListData.map(inv => {
+        const isUnfinalized = inv.status === 'Unfinalized';
+        // Warning Badge Logic (Wapas add kiya gaya)
+        const warningBadge = inv.alert ? 
+            `<div class="warning-badge flex items-center ml-2 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[10px] font-bold border border-amber-200">
+                <i data-lucide="alert-triangle" class="w-3 h-3 mr-1"></i>${inv.alert}
+             </div>` : '';
+
+        return `
+            <tr class="data-row cursor-pointer transition-all border-b border-slate-100 hover:bg-slate-50" onclick="openInvoiceEdit('${inv.id}', '${inv.supplier}')">
+                <td class="py-3 px-4 flex items-center">
+                    <span class="${isUnfinalized ? 'text-amber-600 font-bold' : 'status-finalized'}">${inv.status}</span>
+                    ${warningBadge}
+                </td>
+                <td class="py-3 px-4 text-slate-500">${inv.id}</td>
+                <td class="py-3 px-4 font-bold text-slate-700">${inv.supplier}</td>
+                <td class="py-3 px-4 text-slate-500">${inv.received}</td>
+                <td class="py-3 px-4 text-slate-500">${inv.finalized}</td>
+                <td class="py-3 px-4 text-slate-500">${inv.delivery}</td>
+                <td class="py-3 px-4 text-right text-slate-400">${inv.credit}</td>
+                <td class="py-3 px-4 text-right font-bold text-slate-700">${inv.total}</td>
+                <td class="py-3 px-4 text-center">
+                    <div class="flex items-center justify-center space-x-3">
+                        ${isUnfinalized ? `
+                            <button onclick="toggleFlag(event)" class="flag-btn p-1 hover:bg-rose-50 rounded transition-colors text-slate-300">
+                                <i data-lucide="flag" class="w-4 h-4"></i>
+                            </button>` : '<div class="w-6"></div>'} 
+                        <i data-lucide="edit-3" class="w-4 h-4 text-blue-400"></i>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+    lucide.createIcons();
+}
+
+        function populateEditItems() {
+            const body = document.getElementById('editItemBody');
+            body.innerHTML = itemizedEditData.map(item => `
+                <tr class="bg-white data-row">
+                    <td class="flex items-center space-x-2">
+                        <span class="${item.blue ? 'text-slate-800' : 'text-slate-400'}">${item.sku}</span>
+                        ${item.alert ? `<i data-lucide="alert-triangle" class="w-3 h-3 text-rose-500"></i>` : ''}
+                    </td>
+                    <td class="font-bold  ${item.blue ? 'text-blue-500' : ''}">${item.name}</td>
+                    <td class="text-slate-400 ">${item.cat}</td>
+                    <td class="text-right">$${item.price}</td>
+                    <td>${item.desc}</td>
+                    <td class="text-center">${item.order}</td>
+                    <td class="text-center">${item.ship}</td>
+                    <td class="text-center">${item.recv}</td>
+                    <td class="text-right">$${item.total}</td>
+                    <td class="text-right">$${item.tax}</td>
+                    <td class="text-right font-bold">$${item.total}</td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function populateEditCategories() {
+            const body = document.getElementById('editCategoryBody');
+            body.innerHTML = categoryEditData.map(cat => `
+                <tr class="bg-white data-row">
+                    <td class="font-medium flex items-center space-x-2">${cat.gl} ${cat.gl !== '-' ? '' : ''}</td>
+                    <td class="font-bold ">${cat.name}</td>
+                    <td class="text-slate-400 font-bold ">${cat.major}</td>
+                    <td class="text-center font-bold">${cat.total}</td>
+                    <td class="text-right font-bold">${cat.price}</td>
+                    <td class="text-right font-bold">${cat.tax}</td>
+                    <td class="text-right font-bold">$ ${cat.totalP}</td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function openInvoiceEdit(invNo, supplier) {
+            document.getElementById('listView').classList.remove('view-active');
+            document.getElementById('editView').classList.add('view-active');
+            document.getElementById('editInvNo').innerText = invNo;
+            document.getElementById('editSupplier').innerText = supplier;
+            populateEditItems();
+            populateEditCategories();
+        }
+
+        function closeInvoiceEdit() {
+            document.getElementById('editView').classList.remove('view-active');
+            document.getElementById('listView').classList.add('view-active');
+        }
+
+        // View Toggles
+        const btnItems = document.getElementById('toggleItems');
+        const btnCat = document.getElementById('toggleCategory');
+        const tblItems = document.getElementById('itemsTableView');
+        const tblCat = document.getElementById('categoryTableView');
+
+        btnItems.addEventListener('click', () => {
+            tblItems.classList.remove('hidden');
+            tblCat.classList.add('hidden');
+            btnItems.className = 'px-5 py-1 text-[12px] font-bold rounded-full bg-white shadow-sm text-slate-800 transition-all';
+            btnCat.className = 'px-5 py-1 text-[12px] font-bold rounded-full bg-transparent text-white transition-all';
+        });
+
+        btnCat.addEventListener('click', () => {
+            tblCat.classList.remove('hidden');
+            tblItems.classList.add('hidden');
+            btnCat.className = 'px-5 py-1 text-[12px] font-bold rounded-full bg-white shadow-sm text-slate-800 transition-all';
+            btnItems.className = 'px-5 py-1 text-[12px] font-bold rounded-full bg-transparent text-white transition-all';
+        });
+
+        // Filter Dropdown logic
+        const filterToggle = document.getElementById('filterToggle');
+        const filterDropdown = document.getElementById('filterDropdown');
+        const closeFilter = document.getElementById('closeFilter');
+        filterToggle.addEventListener('click', (e) => { e.stopPropagation(); filterDropdown.classList.toggle('hidden-dropdown'); });
+        closeFilter.addEventListener('click', () => filterDropdown.classList.add('hidden-dropdown'));
+        window.addEventListener('click', (e) => { if (!filterDropdown.contains(e.target) && e.target !== filterToggle) filterDropdown.classList.add('hidden-dropdown'); });
+
+        // Initial Load
+        window.onload = () => {
+            populateInvoiceList();
+        };
+		
+		function filterByKPI(type) {
+    const rows = document.querySelectorAll('#invoiceListBody tr');
+    const cards = document.querySelectorAll('.kpi-card');
+
+    // 1. Visual feedback: Sabhi cards se active border hatao aur clicked wale pe lagao
+    cards.forEach(card => card.classList.remove('border-blue-400', 'border-emerald-400', 'border-rose-400', 'border-amber-400', 'shadow-md'));
+    
+    const activeCard = document.getElementById(`kpi-${type.toLowerCase()}`);
+    if(activeCard) {
+        activeCard.classList.add('shadow-md');
+        // Type ke hisaab se border color
+        if(type === 'Finalized') activeCard.classList.add('border-emerald-400');
+        else if(type === 'Warning') activeCard.classList.add('border-rose-400');
+        else if(type === 'Credit') activeCard.classList.add('border-amber-400');
+        else activeCard.classList.add('border-blue-400');
+    }
+
+    // 2. Filtering Logic
+    rows.forEach(row => {
+        const statusText = row.querySelector('td:first-child').innerText; // Status column
+        const creditVal = row.querySelector('td:nth-child(7)').innerText; // Credit column
+
+        if (type === 'all') {
+            row.style.display = '';
+        } else if (type === 'Finalized') {
+            row.style.display = statusText.includes('Finalized') ? '' : 'none';
+        } else if (type === 'Warning') {
+            // Check if row has a warning icon (alert-triangle)
+            row.style.display = row.innerHTML.includes('lucide-alert-triangle') || row.innerHTML.includes('warning') ? '' : 'none';
+        } else if (type === 'Credit') {
+            // Check if credit amount is more than 0
+            const amount = parseFloat(creditVal.replace('$', '').replace(',', '')) || 0;
+            row.style.display = amount > 0 ? '' : 'none';
+        }
+    });
+}
+
+function handleKPIClick(type, element) {
+    // UI Highlight reset
+    document.querySelectorAll('.kpi-card').forEach(c => c.classList.replace('border-blue-500', 'border-transparent'));
+    element.classList.replace('border-transparent', 'border-blue-500');
+
+    const rows = document.querySelectorAll('#invoiceListBody tr');
+    rows.forEach(row => {
+        const statusText = row.cells[0].innerText;
+        // Credit Column (Index 6) se symbol hata kar number nikalo
+        const creditVal = parseFloat(row.cells[6].innerText.replace(/[^0-9.-]+/g,"")) || 0;
+        const hasWarning = row.querySelector('.warning-badge') !== null;
+
+        if (type === 'all') row.style.display = '';
+        else if (type === 'Finalized') row.style.display = statusText.includes('Finalized') ? '' : 'none';
+        else if (type === 'Warning') row.style.display = hasWarning ? '' : 'none';
+        else if (type === 'Credit') row.style.display = creditVal > 0 ? '' : 'none';
+    });
+}
+
+function toggleFlag(event) {
+    event.stopPropagation();
+    const btn = event.currentTarget;
+    const row = btn.closest('tr');
+    const tbody = document.getElementById('invoiceListBody');
+
+    // Toggle Flag UI & Highlight
+    btn.classList.toggle('flag-active');
+    row.classList.toggle('row-flagged');
+
+    // Sorting: Flagged rows ko upar bhej do
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.sort((a, b) => b.classList.contains('row-flagged') - a.classList.contains('row-flagged'));
+    
+    rows.forEach(r => tbody.appendChild(r));
+}
+
+
+function openDeliveryInsights() {
+    const modal = document.getElementById('insightsModal');
+    modal.classList.remove('hidden');
+
+    if (window.lucide) {
+        window.lucide.createIcons();
+    }
+
+    setTimeout(() => {
+        const ctxS = document.getElementById('supplierChart').getContext('2d');
+        const ctxC = document.getElementById('categoryChart').getContext('2d');
+
+        if (window.myChartS) window.myChartS.destroy();
+        if (window.myChartC) window.myChartC.destroy();
+
+        // Supplier Chart - Dollar Amount Focus
+        window.myChartS = new Chart(ctxS, {
+            type: 'doughnut',
+            data: {
+                labels: ['GFS', 'PEPSI', 'Others'],
+                datasets: [{
+                    data: [28500, 8500, 1175], 
+                    backgroundColor: ['#3b82f6', '#8b5cf6', '#10b981'],
+                    hoverOffset: 15,
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false,
+                layout: { padding: 0 }, // Extra padding remove ki
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { boxWidth: 12, padding: 10, font: { size: 10, weight: '600' } }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => ` Spend: $${context.raw.toLocaleString()}`
+                        }
+                    }
+                },
+                cutout: '75%'
+            }
+        });
+
+        // Category Chart - Compact Bar
+        window.myChartC = new Chart(ctxC, {
+            type: 'bar',
+            data: {
+                labels: ['Bev', 'Meat', 'Dairy', 'Prod'],
+                datasets: [{
+                    label: 'Spend $',
+                    data: [5000, 8500, 3200, 4100],
+                    backgroundColor: '#6366f1',
+                    borderRadius: 6
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false,
+                plugins: { 
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => ` $${context.raw.toLocaleString()}`
+                        }
+                    }
+                },
+                scales: {
+                    y: { 
+                        beginAtZero: true,
+                        ticks: { font: { size: 9 }, callback: (v) => '$' + v }
+                    },
+                    x: { ticks: { font: { size: 9 } } }
+                }
+            }
+        });
+    }, 200);
+}
+
+function closeInsights() {
+    const modal = document.getElementById('insightsModal');
+    modal.classList.add('hidden'); // Modal hide karne ke liye
+    
+    // Optional: Memory clean karne ke liye charts destroy karna
+    if (window.myChartS) window.myChartS.destroy();
+    if (window.myChartC) window.myChartC.destroy();
+}
+    </script>
+	
+	
+	<div id="insightsModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in duration-300">
+        
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-600"></i> Delivery Insights (01/10/2026 - 02/09/2026)
+            </h2>
+            <button onclick="closeInsights()" class="p-1.5 hover:bg-slate-200 rounded-full transition-colors">
+                <i data-lucide="x" class="w-4 h-4 text-slate-500"></i>
+            </button>
+        </div>
+
+        <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <h3 class="text-[14px] font-black text-slate-600  mb-2">Supplier Spend ($)</h3>
+                <div class="h-[300px] w-full"> <canvas id="supplierChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <h3 class="text-[14px] font-black text-slate-600  mb-2">Category Spend ($)</h3>
+                <div class="h-[300px] w-full"> <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-3 border-t border-slate-100 bg-slate-50/50 text-center">
+            <button onclick="closeInsights()" class="px-6 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl hover:bg-slate-900 transition-all shadow-lg shadow-slate-200">
+                Close Analysis
+            </button>
+        </div>
+    </div>
+</div>
+<script>
+(function(){
+  var MOD_PER=15, modPage=1;
+  function modApplyPagination(){
+    var box=document.querySelector('.mod-box'); if(!box) return;
+    var rows=Array.prototype.slice.call(box.querySelectorAll('tbody tr'));
+    var total=rows.length, pages=Math.max(1,Math.ceil(total/MOD_PER));
+    if(modPage>pages)modPage=pages; if(modPage<1)modPage=1;
+    rows.forEach(function(r,i){ r.style.display=(i>=(modPage-1)*MOD_PER && i<modPage*MOD_PER)?'':'none'; });
+    var s=total?((modPage-1)*MOD_PER+1):0, e=Math.min(modPage*MOD_PER,total);
+    var info=document.getElementById('modPageInfo'); if(info)info.innerHTML='Showing <span class="font-bold text-slate-700">'+s+'–'+e+'</span> of <span class="font-bold text-slate-700">'+total+'</span> entries';
+    var nav=document.getElementById('modPageBtns');
+    if(nav){var h='<button onclick="modGoPage('+(modPage-1)+')" class="px-2.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-50" '+(modPage<=1?'disabled':'')+'><i class="fas fa-chevron-left text-[10px]"></i></button>';
+      for(var p=1;p<=pages;p++){h+='<button onclick="modGoPage('+p+')" class="px-3 py-1 rounded border font-bold '+(p===modPage?'border-blue-500 bg-blue-500 text-white':'border-slate-200 text-slate-600 hover:bg-slate-50')+'">'+p+'</button>';}
+      h+='<button onclick="modGoPage('+(modPage+1)+')" class="px-2.5 py-1 rounded border border-slate-200 text-slate-500 hover:bg-slate-50" '+(modPage>=pages?'disabled':'')+'><i class="fas fa-chevron-right text-[10px]"></i></button>';
+      nav.innerHTML=h;}
+    if(window.lucide)lucide.createIcons();
+  }
+  window.modGoPage=function(p){modPage=p;modApplyPagination();};
+  window.modApplyPagination=modApplyPagination;
+  window.addEventListener('load',function(){setTimeout(modApplyPagination,200);});
+})();
+</script>
+</body>
+</html>
